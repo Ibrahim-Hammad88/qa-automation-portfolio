@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Task Manager Demo</title></head>
+<body>
+<h1>Task Manager</h1>
+<section id="login-section">
+  <form id="login-form">
+    <label>Username <input id="username" name="username"></label>
+    <label>Password <input id="password" name="password" type="password"></label>
+    <button id="login-btn" type="submit">Log in</button>
+  </form>
+  <p id="login-error" role="alert" hidden></p>
+</section>
+<section id="app-section" hidden>
+  <p id="welcome"></p>
+  <form id="task-form">
+    <input id="task-title" placeholder="New task">
+    <button id="add-btn" type="submit">Add</button>
+  </form>
+  <p id="task-error" role="alert" hidden></p>
+  <ul id="task-list"></ul>
+  <button id="logout-btn">Log out</button>
+</section>
+<script>
+let token = null;
+const $ = (id) => document.getElementById(id);
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const text = await r.text();
+  return { status: r.status, data: text ? JSON.parse(text) : null };
+}
+async function refresh() {
+  const { data } = await api('GET', '/api/tasks');
+  $('task-list').innerHTML = '';
+  data.tasks.forEach((t) => {
+    const li = document.createElement('li');
+    li.dataset.testid = 'task-item';
+    li.textContent = t.title + ' ';
+    const del = document.createElement('button');
+    del.textContent = 'Delete';
+    del.className = 'delete-btn';
+    del.onclick = async () => { await api('DELETE', '/api/tasks/' + t.id); refresh(); };
+    li.appendChild(del);
+    $('task-list').appendChild(li);
+  });
+}
+$('login-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const { status, data } = await api('POST', '/api/login', { username: $('username').value, password: $('password').value });
+  if (status !== 200) { $('login-error').textContent = data.error; $('login-error').hidden = false; return; }
+  token = data.token;
+  $('login-error').hidden = true;
+  $('login-section').hidden = true; $('app-section').hidden = false;
+  $('welcome').textContent = 'Welcome, ' + data.user;
+  refresh();
+};
+$('task-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const { status, data } = await api('POST', '/api/tasks', { title: $('task-title').value });
+  if (status !== 201) { $('task-error').textContent = data.error; $('task-error').hidden = false; return; }
+  $('task-error').hidden = true; $('task-title').value = ''; refresh();
+};
+$('logout-btn').onclick = () => { token = null; $('app-section').hidden = true; $('login-section').hidden = false; $('password').value = ''; };
+</script>
+</body></html>
